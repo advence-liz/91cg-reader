@@ -328,6 +328,8 @@ function setupVideoFloat() {
                 '.adb-float-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
                 '.adb-float-close{flex:0 0 auto;width:24px;height:24px;border:none;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:14px;line-height:1;cursor:pointer}',
                 '.adb-float-close:hover{background:rgba(255,255,255,.32)}',
+                '.adb-float-fullscreen{flex:0 0 auto;width:24px;height:24px;border:none;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:13px;line-height:1;cursor:pointer}',
+                '.adb-float-fullscreen:hover{background:rgba(255,255,255,.32)}',
                 '.adb-float-body{flex:1 1 auto;position:relative;overflow:hidden}',
                 '.adb-float-body .opt-video{width:100%!important;height:100%!important;margin:0!important}',
                 '.adb-float-body .dplayer,.adb-float-body .dplayer-video-wrap{width:100%!important;height:100%!important}'
@@ -348,8 +350,16 @@ function setupVideoFloat() {
         close.className = 'adb-float-close'
         close.textContent = '✕'
         close.title = '还原到原位置'
+        const fullscreenBtn = document.createElement('button')
+        fullscreenBtn.className = 'adb-float-fullscreen'
+        fullscreenBtn.textContent = '⛶'
+        fullscreenBtn.title = '全屏'
+        const actions = document.createElement('div')
+        actions.style.cssText = 'display:flex;align-items:center;gap:6px'
+        actions.appendChild(fullscreenBtn)
+        actions.appendChild(close)
         header.appendChild(title)
-        header.appendChild(close)
+        header.appendChild(actions)
         const floatBody = document.createElement('div')
         floatBody.className = 'adb-float-body'
         box.appendChild(header)
@@ -428,6 +438,17 @@ function setupVideoFloat() {
         })
         close.addEventListener('click', exitFloat)
 
+        // 悬浮窗上的全屏按钮：先还原播放器到原位，再全屏（目标为站方的 .opt-shell）
+        fullscreenBtn.addEventListener('click', () => {
+            if (!floatingOptVideo) return
+            const optVideo = floatingOptVideo
+            exitFloat()
+            const target = optVideo.closest('.opt-shell') || optVideo
+            if (target && typeof target.requestFullscreen === 'function') {
+                target.requestFullscreen().catch(() => {})
+            }
+        })
+
         // 全屏时先还原播放器：悬浮状态下 .opt-video 已被搬出 .opt-shell（全屏容器），
         // 直接全屏会全屏一个空壳；进入全屏瞬间还原，视频即可正确显示在全屏里。
         document.addEventListener('fullscreenchange', () => {
@@ -438,7 +459,7 @@ function setupVideoFloat() {
         let dragging = false
         let dStartX = 0, dStartY = 0, dStartLeft = 0, dStartTop = 0
         header.addEventListener('pointerdown', (e) => {
-            if (e.target.closest('.adb-float-close')) return
+            if (e.target.closest('.adb-float-close, .adb-float-fullscreen')) return
             e.preventDefault()
             const rect = box.getBoundingClientRect()
             box.style.left = rect.left + 'px'
