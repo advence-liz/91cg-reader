@@ -77,9 +77,10 @@ function init() {
 
     // 列表页无限滚动（滑到底自动加载下一页）
     setupInfiniteScroll()
-    // 兜底：列表分页可能异步渲染，首次加载时尚未就绪，延时重试（幂等，不会重复绑定）
+    // 兜底：列表分页可能异步渲染/PJAX 切换，延时重试（同一元素幂等，元素变化会重新绑定）
     setTimeout(setupInfiniteScroll, 2000)
     setTimeout(setupInfiniteScroll, 5000)
+    setTimeout(setupInfiniteScroll, 10000)
 
     // 评论区浮动入口（右下角按钮 + 抽屉展开）
     setupCommentFloat()
@@ -525,13 +526,16 @@ function removeSelfPromotion() {
 
 // 无限滚动：列表页（首页/分类/标签/搜索/归档）滑到底自动加载下一页并追加，替代点「下一页」。
 // 追加卡片里的图片用站方 loadBannerDirect 解密加载（走主世界脚本），复用其加密图床逻辑。
-let infiniteScrollReady = false
+let infiniteScrollElement = null
+let infiniteScrollObserver = null
 
 function setupInfiniteScroll() {
-    if (!isTargetSite() || infiniteScrollReady) return
+    if (!isTargetSite()) return
     try {
         const pagination = document.querySelector('.page-nav')
         if (!pagination) return
+        // 已对当前分页元素设置过则跳过；PJAX 切 tab 会替换 .page-nav，元素变化时重新绑定
+        if (pagination === infiniteScrollElement) return
         const nextLink = pagination.querySelector('.page-navigator li.next a')
         if (!nextLink) return
         const container = pagination.parentElement
@@ -552,14 +556,19 @@ function setupInfiniteScroll() {
         const observer = new IntersectionObserver((entries) => {
             if (entries[0].isIntersecting && !loading && !finished) loadNextPage()
         }, { rootMargin: '1000px 0px' })
+        if (infiniteScrollObserver) infiniteScrollObserver.disconnect()
         observer.observe(pagination)
-        infiniteScrollReady = true
+        infiniteScrollObserver = observer
+        infiniteScrollElement = pagination
 
-        // 浮动页码指示器：不依赖站方 .page-info，底部居中稳定可见，初始即显示
-        const pageIndicator = document.createElement('div')
-        pageIndicator.className = 'adb-page-indicator'
-        pageIndicator.style.cssText = 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:2147483600;background:rgba(0,0,0,.72);color:#fff;padding:6px 14px;border-radius:20px;font-size:13px;line-height:1;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.3)'
-        document.body.appendChild(pageIndicator)
+        // 浮动页码指示器：不依赖站方 .page-info，底部居中稳定可见（复用已有，避免重复创建）
+        let pageIndicator = document.querySelector('.adb-page-indicator')
+        if (!pageIndicator) {
+            pageIndicator = document.createElement('div')
+            pageIndicator.className = 'adb-page-indicator'
+            pageIndicator.style.cssText = 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:2147483600;background:rgba(0,0,0,.72);color:#fff;padding:6px 14px;border-radius:20px;font-size:13px;line-height:1;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.3)'
+            document.body.appendChild(pageIndicator)
+        }
         function updatePageIndicator(p, total) {
             pageIndicator.textContent = total ? ('已加载 ' + p + ' / ' + total + ' 页') : ('已加载 ' + p + ' 页')
         }
