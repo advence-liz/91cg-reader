@@ -10,7 +10,7 @@ let stats = {
 // 初始化
 chrome.runtime.onInstalled.addListener(() => {
   console.log(
-    '%c[AdBlocker] 广告拦截器已安装 | 版本: 1.0.0',
+    '%c[91吃瓜] 阅读助手已加载 | 版本: 1.0.0',
     'color: #6c5ce7; font-weight: bold; font-size: 14px;'
   );
 

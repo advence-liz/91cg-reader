@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "智能广告拦截器",
+  "name": "91吃瓜阅读助手",
   "version": "1.0.0",
-  "description": "强大的广告拦截插件，拦截网络请求、移除广告元素、提升浏览体验",
+  "description": "91吃瓜 站点专属阅读增强：广告/弹窗拦截、无限滚动、图片加载修复、评论抽屉、视频悬浮小窗",
   "permissions": [
     "declarativeNetRequest",
     "declarativeNetRequestWithHostAccess",
