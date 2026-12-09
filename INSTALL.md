@@ -18,7 +18,7 @@
 #### 方式 B：使用 ImageMagick（如果已安装）
 
 ```bash
-cd chrome-extension/icons
+cd 91cg-reader/icons
 convert -background none icon.svg -resize 16x16 icon16.png
 convert -background none icon.svg -resize 32x32 icon32.png
 convert -background none icon.svg -resize 48x48 icon48.png
@@ -38,17 +38,18 @@ convert -background none icon.svg -resize 128x128 icon128.png
    在地址栏输入：chrome://extensions/
    ```
 
-2. **启用开发者模式**
-   - 点击右上角的「开发者模式」开关
+2. **开启「开发者模式」**
+   - 点击页面右上角的「开发者模式」开关
+   - 打开后才会出现「加载已解压的扩展程序」按钮
 
 3. **加载插件**
    - 点击左上角「加载已解压的扩展程序」
-   - 选择 `chrome-extension` 文件夹
+   - 选择本项目根目录 `91cg-reader` 文件夹
    - 点击「选择」
 
 4. **完成！**
-   - 插件图标会出现在工具栏
-   - 访问任意网页测试拦截效果
+   - 插件图标会出现在工具栏（若被折叠，点右上角拼图图标可固定显示）
+   - 打开 91吃瓜 站点即可看到效果
 
 ## 🎯 验证安装
 
@@ -60,14 +61,11 @@ convert -background none icon.svg -resize 128x128 icon128.png
 - 点击插件图标
 - 应该看到「今日拦截」和「总计拦截」统计
 
-### 测试 3：测试拦截功能
-1. 访问含有广告的网站（如新闻网站）
+### 测试 3：测试加载与拦截
+1. 打开 91吃瓜 站点（主站地址见 README）
 2. 打开浏览器控制台（F12）
-3. 查看 Console 标签，应该看到：
-   ```
-   [ADB] 插件已加载
-   [ADB] 已移除 X 个广告元素
-   ```
+3. 查看 Console 标签，应看到插件已加载的日志
+4. 广告/弹窗应被拦截，滑到底部应自动加载下一页
 
 ### 测试 4：测试元素选择器
 1. 点击插件图标
@@ -86,7 +84,7 @@ convert -background none icon.svg -resize 128x128 icon128.png
 - 解决方案：检查控制台错误信息
 
 **可能原因 3：文件路径不正确**
-- 解决方案：确保选择的是 `chrome-extension` 文件夹
+- 解决方案：确保选择的是 `91cg-reader` 文件夹
 
 ### 问题：图标不显示
 
@@ -120,21 +118,21 @@ convert -background none icon.svg -resize 128x128 icon128.png
 1. 打开 `edge://extensions/`
 2. 启用「开发人员模式」
 3. 点击「加载解压缩的扩展」
-4. 选择 `chrome-extension` 文件夹
+4. 选择 `91cg-reader` 文件夹
 
 ### Brave Browser
 
 1. 打开 `brave://extensions/`
 2. 启用「开发者模式」
 3. 点击「加载已解压的扩展程序」
-4. 选择 `chrome-extension` 文件夹
+4. 选择 `91cg-reader` 文件夹
 
 ### Opera
 
 1. 打开 `opera://extensions`
 2. 启用「开发者模式」
 3. 点击「加载已解压的扩展程序」
-4. 选择 `chrome-extension` 文件夹
+4. 选择 `91cg-reader` 文件夹
 
 ## 🎓 下一步
 

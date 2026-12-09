@@ -1,0 +1,47 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 读取版本号
+        id: ver
+        run: echo "v=$(grep -oP '"version"\s*:\s*"\K[^"]+' manifest.json | head -1)" >> "$GITHUB_OUTPUT"
+
+      - name: 打包 zip
+        run: |
+          mkdir -p dist
+          zip -r "dist/91cg-reader-v${{ steps.ver.outputs.v }}.zip" . \
+            -x "*.git*" \
+            -x "*.DS_Store" \
+            -x "*node_modules*" \
+            -x "*_metadata*" \
+            -x "*dist*" \
+            -x "*.github*" \
+            -x "*build.sh" \
+            -x "*INSTALL.md" \
+            -x "*README.md"
+
+      - name: 上传构建产物（Artifact）
+        uses: actions/upload-artifact@v4
+        with:
+          name: 91cg-reader-v${{ steps.ver.outputs.v }}
+          path: dist/*.zip
+
+      - name: 发布 Release（仅打 tag 时）
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          generate_release_notes: true
