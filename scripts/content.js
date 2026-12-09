@@ -590,12 +590,25 @@ function setupInfiniteScroll() {
 
                 // 带唯一标记 __adb=1 拉取：本站分页会 301 跨域换域名，DNR 规则(id 500)
                 // 会只对带该标记的响应注入 Access-Control-Allow-Origin，从而绕过 CORS，域名无关。
-                const res = await fetch(nextUrl + '?__adb=1', { credentials: 'omit' })
+                // 加 15s 超时，避免网络挂起时「正在加载…」一直卡住不结束。
+                const controller = new AbortController()
+                const timer = setTimeout(() => controller.abort(), 15000)
+                let res
+                try {
+                    res = await fetch(nextUrl + '?__adb=1', { credentials: 'omit', signal: controller.signal })
+                } finally {
+                    clearTimeout(timer)
+                }
                 if (!res.ok) throw new Error('HTTP ' + res.status)
                 const html = await res.text()
                 const doc = new DOMParser().parseFromString(html, 'text/html')
                 const articles = [...doc.querySelectorAll('article[itemtype*="BlogPosting"]')]
-                if (!articles.length) { finished = true; return }
+                if (!articles.length) {
+                    // 可能站方改了列表卡片结构，打印片段便于排查
+                    console.warn('[ADB] 下一页未找到文章卡片，结构可能已变:', nextUrl, '片段:', (html || '').slice(0, 200))
+                    finished = true
+                    return
+                }
 
                 // 从追加的卡片里提取图片 URL + 卡片 id，交给主世界脚本(popup-block.js)调用
                 // 站方 loadBannerDirect 加载。不能用动态注入的内联 <script>（会被站方动态 CSP 拦截）。
