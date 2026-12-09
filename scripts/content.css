@@ -1,0 +1,112 @@
+/* CSS 规则 - 直接隐藏广告元素（通用，对所有网站生效） */
+/* 站点定制的布局样式已移到 content.js 的 SITE_CSS，按结构特征注入，避免误伤其它网站 */
+
+/* 通用广告类 */
+.ad,
+.ads,
+.advertisement,
+.banner-ad,
+[class*="ad-"],
+[id*="ad-"],
+[class*="advertisement"],
+[id*="advertisement"] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  height: 0 !important;
+  width: 0 !important;
+  overflow: hidden !important;
+}
+
+/* Google Ads */
+.adsbygoogle,
+#google_ads_iframe,
+[class*="google-ad"] {
+  display: none !important;
+}
+
+/* 侧边栏广告 */
+.sidebar-ad,
+.right-ad,
+.left-ad {
+  display: none !important;
+}
+
+/* 弹窗广告 */
+.popup-ad,
+.modal-ad,
+.overlay-ad {
+  display: none !important;
+}
+
+/* 视频广告 */
+.video-ad,
+.preroll-ad {
+  display: none !important;
+}
+
+/* 横幅广告 */
+.top-banner,
+.bottom-banner,
+.header-ad,
+.footer-ad {
+  display: none !important;
+}
+
+/* iframe 广告 */
+iframe[src*="doubleclick"],
+iframe[src*="googlesyndication"],
+iframe[src*="advertising"],
+iframe[src*="adservice"] {
+  display: none !important;
+}
+
+/* 常见广告容器 */
+div[id*="banner"],
+div[class*="banner"],
+div[id*="sponsor"],
+div[class*="sponsor"] {
+  display: none !important;
+}
+
+/* 「年满18岁」年龄验证弹窗遮罩（满18弹窗）：兜底隐藏，避免阻塞流程 */
+#age-verify-overlay,
+.age-verify-overlay {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* 解锁被年龄验证锁定的页面滚动 */
+html.age-verify-locked,
+html.age-verify-locked body {
+  overflow: auto !important;
+}
+
+/* 盗版视频站同源广告体系（SSP / PGX / AiSuite / 底部轮询） */
+.ad-item,
+.pgx-card,
+.pgx-slot,
+.ssp-placement,
+[data-ssp-slot-id],
+.xqbj-component-adfloat,
+#adFloat,
+[data-pos*="ads"],
+[data-pos*="pop"],
+[data-pk*="ads"],
+[data-pk*="pop"],
+[data-pk*="img_top"],
+[data-pk*="btn_top"],
+[data-pk*="banner"],
+[data-variant*="banner"],
+[id^="banner_home_bottom"],
+[id*="_banner_"] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  height: 0 !important;
+  width: 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}

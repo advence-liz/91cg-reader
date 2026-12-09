@@ -1,0 +1,12 @@
+# Chrome 运行时自动生成的规则集元数据
+_metadata/
+
+# macOS
+.DS_Store
+
+# 打包产物
+dist/
+*.zip
+
+# 依赖
+node_modules/
