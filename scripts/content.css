@@ -71,7 +71,11 @@ div[class*="sponsor"] {
 
 /* 「年满18岁」年龄验证弹窗遮罩（满18弹窗）：兜底隐藏，避免阻塞流程 */
 #age-verify-overlay,
-.age-verify-overlay {
+.age-verify-overlay,
+[class*="age-verify"],
+[id*="age-verify"],
+[class*="age-gate"],
+[id*="age-gate"] {
   display: none !important;
   visibility: hidden !important;
   opacity: 0 !important;

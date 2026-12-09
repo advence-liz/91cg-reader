@@ -11,8 +11,14 @@
   }
 
   try {
-    // 与该站 age-verify.js 使用的 key 一致
-    localStorage.setItem('age-verify-date', todayStr());
+    var today = todayStr();
+    // 写入多个可能的 key（站方可能更换过）
+    ['age-verify-date', 'age-verify', 'age_verify', 'ageVerify'].forEach(function (k) {
+      try { localStorage.setItem(k, today); } catch (e) {}
+    });
+    ['over18', 'isAdult', 'adult', 'age18', '18plus', 'verified'].forEach(function (k) {
+      try { localStorage.setItem(k, '1'); } catch (e) {}
+    });
   } catch (e) {
     // localStorage 不可用时静默忽略
   }

@@ -77,6 +77,9 @@ function init() {
 
     // 列表页无限滚动（滑到底自动加载下一页）
     setupInfiniteScroll()
+    // 兜底：列表分页可能异步渲染，首次加载时尚未就绪，延时重试（幂等，不会重复绑定）
+    setTimeout(setupInfiniteScroll, 2000)
+    setTimeout(setupInfiniteScroll, 5000)
 
     // 评论区浮动入口（右下角按钮 + 抽屉展开）
     setupCommentFloat()
@@ -425,6 +428,12 @@ function setupVideoFloat() {
         })
         close.addEventListener('click', exitFloat)
 
+        // 全屏时先还原播放器：悬浮状态下 .opt-video 已被搬出 .opt-shell（全屏容器），
+        // 直接全屏会全屏一个空壳；进入全屏瞬间还原，视频即可正确显示在全屏里。
+        document.addEventListener('fullscreenchange', () => {
+            if (document.fullscreenElement && floatingOptVideo) exitFloat()
+        })
+
         // 拖拽：按住顶部标题栏移动整个悬浮窗（点 ✕ 不触发拖拽）
         let dragging = false
         let dStartX = 0, dStartY = 0, dStartLeft = 0, dStartTop = 0
@@ -495,8 +504,10 @@ function removeSelfPromotion() {
 
 // 无限滚动：列表页（首页/分类/标签/搜索/归档）滑到底自动加载下一页并追加，替代点「下一页」。
 // 追加卡片里的图片用站方 loadBannerDirect 解密加载（走主世界脚本），复用其加密图床逻辑。
+let infiniteScrollReady = false
+
 function setupInfiniteScroll() {
-    if (!isTargetSite()) return
+    if (!isTargetSite() || infiniteScrollReady) return
     try {
         const pagination = document.querySelector('.page-nav')
         if (!pagination) return
@@ -521,6 +532,17 @@ function setupInfiniteScroll() {
             if (entries[0].isIntersecting && !loading && !finished) loadNextPage()
         }, { rootMargin: '1000px 0px' })
         observer.observe(pagination)
+        infiniteScrollReady = true
+
+        // 浮动页码指示器：不依赖站方 .page-info，底部居中稳定可见，初始即显示
+        const pageIndicator = document.createElement('div')
+        pageIndicator.className = 'adb-page-indicator'
+        pageIndicator.style.cssText = 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:2147483600;background:rgba(0,0,0,.72);color:#fff;padding:6px 14px;border-radius:20px;font-size:13px;line-height:1;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.3)'
+        document.body.appendChild(pageIndicator)
+        function updatePageIndicator(p, total) {
+            pageIndicator.textContent = total ? ('已加载 ' + p + ' / ' + total + ' 页') : ('已加载 ' + p + ' 页')
+        }
+        updatePageIndicator(currentPage, totalPages)
         console.log('[ADB] 无限滚动已启用，下一页:', nextUrl)
 
         async function loadNextPage() {
@@ -568,8 +590,9 @@ function setupInfiniteScroll() {
                 if (nextNext) nextUrl = nextNext.getAttribute('href')
                 else finished = true
 
-                // 回显页码信息
+                // 回显页码信息（浮动指示器 + 站方 .page-info 双写）
                 currentPage = nextPage
+                updatePageIndicator(currentPage, totalPages)
                 if (pageInfo) {
                     pageInfo.textContent = totalPages
                         ? ' 已加载 ' + currentPage + '/' + totalPages + ' 页 '
@@ -612,21 +635,37 @@ function bypassAgeVerification() {
         function pad(n) { return n < 10 ? '0' + n : String(n); }
         const d = new Date();
         const today = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+        // 写入多个可能的 key（站方可能更换过），日期/标记两种值都兼容
         if (window.localStorage) {
-            window.localStorage.setItem('age-verify-date', today);
+            ['age-verify-date', 'age-verify', 'age_verify', 'ageVerify'].forEach((k) => {
+                try { window.localStorage.setItem(k, today); } catch (e) {}
+            });
+            ['over18', 'isAdult', 'adult', 'age18', '18plus', 'verified'].forEach((k) => {
+                try { window.localStorage.setItem(k, '1'); } catch (e) {}
+            });
         }
     } catch (e) {}
 
     try {
-        const overlay = document.getElementById('age-verify-overlay');
-        if (overlay) overlay.remove();
+        // 移除已知/常见的年龄验证遮罩
+        document.querySelectorAll('#age-verify-overlay, .age-verify-overlay, [class*="age-verify"], [id*="age-verify"], [class*="age-gate"], [id*="age-gate"]').forEach((el) => el.remove());
         const root = document.documentElement;
         root.classList.remove('age-verify-pending', 'age-verify-locked');
-        // 解锁滚动（部分站给 body 也加了锁）
         if (document.body) {
             document.body.classList.remove('age-verify-locked');
             document.body.style.overflow = '';
         }
+    } catch (e) {}
+
+    // 兜底：站方可能整体换了选择器，扫描全屏遮罩中带「满18」文案的元素并移除
+    try {
+        document.querySelectorAll('[class*="overlay"], [class*="mask"], [class*="modal"], [class*="verify"], [class*="popup"], [class*="dialog"]').forEach((el) => {
+            const cs = getComputedStyle(el);
+            if (cs && cs.position === 'fixed' && (parseInt(cs.zIndex || '0', 10) >= 1000)) {
+                const t = (el.textContent || '').slice(0, 300);
+                if (/年满|已满|满18|18岁|成年|周岁/.test(t)) el.remove();
+            }
+        });
     } catch (e) {}
 }
 
@@ -758,6 +797,7 @@ function observeDOMChanges() {
             removeAds()
             bypassAgeVerification()
             removeSelfPromotion()
+            setupInfiniteScroll()
         }, 150)
     })
 
