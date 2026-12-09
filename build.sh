@@ -6,7 +6,7 @@ set -e
 cd "$(dirname "$0")"
 
 VERSION=$(grep '"version"' manifest.json | head -1 | sed 's/.*: "\(.*\)".*/\1/')
-NAME="ad-blocker-extension"
+NAME="91cg-reader"
 OUTPUT_DIR="./dist"
 
 echo "========================================"
