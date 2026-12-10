@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" font-family="-apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <rect width="1440" height="900" fill="#111"/>
+  <text x="720" y="42" text-anchor="middle" fill="#fff" font-size="24" font-weight="700">视频悬浮 &amp; 下载 · 改动前后对比</text>
+  <text x="720" y="68" text-anchor="middle" fill="#888" font-size="13">示意图（不含真实内容）</text>
+
+  <!-- ================= Panel A: 改动前 ================= -->
+  <text x="40" y="108" fill="#ff6b6b" font-size="18" font-weight="700">改动前</text>
+  <rect x="40" y="120" width="660" height="705" rx="12" fill="#1b1b1b" stroke="#333"/>
+  <path d="M52 120 h636 a12 12 0 0 1 12 12 v18 h-660 v-18 a12 12 0 0 1 12 -12z" fill="#2a2a2a"/>
+  <circle cx="60" cy="135" r="5" fill="#555"/><circle cx="76" cy="135" r="5" fill="#555"/><circle cx="92" cy="135" r="5" fill="#555"/>
+
+  <!-- floating window -->
+  <rect x="60" y="170" width="240" height="150" rx="8" fill="#000" stroke="#333"/>
+  <rect x="60" y="170" width="240" height="26" rx="8" fill="#222"/>
+  <rect x="60" y="186" width="240" height="10" fill="#222"/>
+  <text x="72" y="188" fill="#ccc" font-size="12">悬浮播放</text>
+  <rect x="252" y="178" width="14" height="12" rx="2" fill="none" stroke="#999"/>
+  <line x1="280" y1="178" x2="292" y2="190" stroke="#999" stroke-width="2"/>
+  <line x1="292" y1="178" x2="280" y2="190" stroke="#999" stroke-width="2"/>
+  <polygon points="168,238 168,272 194,255" fill="rgba(255,255,255,.85)"/>
+  <text x="60" y="340" fill="#777" font-size="12">悬浮小窗（可拖拽 / 全屏）</text>
+
+  <!-- article -->
+  <text x="330" y="196" fill="#ddd" font-size="17" font-weight="700">文章 / 视频标题（示例）</text>
+  <rect x="330" y="210" width="340" height="8" rx="4" fill="#2e2e2e"/>
+  <rect x="330" y="226" width="300" height="8" rx="4" fill="#2e2e2e"/>
+
+  <!-- empty player shell -->
+  <rect x="330" y="260" width="340" height="170" rx="6" fill="#0a0a0a" stroke="#444"/>
+  <text x="500" y="330" text-anchor="middle" fill="#777" font-size="14">只有控件 · 没有画面</text>
+  <text x="500" y="352" text-anchor="middle" fill="#555" font-size="12">（视频被搬进了小窗）</text>
+  <rect x="340" y="398" width="320" height="24" rx="4" fill="#1e1e1e"/>
+  <polygon points="350,404 350,416 360,410" fill="#888"/>
+  <rect x="372" y="407" width="150" height="6" rx="3" fill="#333"/>
+  <text x="532" y="415" fill="#888" font-size="10">弹幕 线路 1.0X 反馈</text>
+  <rect x="636" y="403" width="16" height="14" rx="2" fill="none" stroke="#888"/>
+
+  <!-- red annotations -->
+  <circle cx="336" cy="470" r="5" fill="#ff6b6b"/>
+  <text x="348" y="475" fill="#ff6b6b" font-size="13">问题：原位置只剩控件，成了空壳</text>
+  <circle cx="336" cy="500" r="5" fill="#ff6b6b"/>
+  <text x="348" y="505" fill="#ff6b6b" font-size="13">问题：没有视频下载入口</text>
+
+  <!-- ================= Panel B: 改动后 ================= -->
+  <text x="740" y="108" fill="#2ecc71" font-size="18" font-weight="700">改动后</text>
+  <rect x="740" y="120" width="660" height="705" rx="12" fill="#1b1b1b" stroke="#333"/>
+  <path d="M752 120 h636 a12 12 0 0 1 12 12 v18 h-660 v-18 a12 12 0 0 1 12 -12z" fill="#2a2a2a"/>
+  <circle cx="760" cy="135" r="5" fill="#555"/><circle cx="776" cy="135" r="5" fill="#555"/><circle cx="792" cy="135" r="5" fill="#555"/>
+
+  <!-- floating window -->
+  <rect x="760" y="170" width="240" height="150" rx="8" fill="#000" stroke="#333"/>
+  <rect x="760" y="170" width="240" height="26" rx="8" fill="#222"/>
+  <rect x="760" y="186" width="240" height="10" fill="#222"/>
+  <text x="772" y="188" fill="#ccc" font-size="12">悬浮播放</text>
+  <rect x="952" y="178" width="14" height="12" rx="2" fill="none" stroke="#999"/>
+  <line x1="980" y1="178" x2="992" y2="190" stroke="#999" stroke-width="2"/>
+  <line x1="992" y1="178" x2="980" y2="190" stroke="#999" stroke-width="2"/>
+  <polygon points="868,238 868,272 894,255" fill="rgba(255,255,255,.85)"/>
+  <text x="760" y="340" fill="#777" font-size="12">悬浮小窗（可拖拽 / 全屏）</text>
+
+  <!-- article -->
+  <text x="1030" y="196" fill="#ddd" font-size="17" font-weight="700">文章 / 视频标题（示例）</text>
+  <rect x="1030" y="210" width="340" height="8" rx="4" fill="#2e2e2e"/>
+  <rect x="1030" y="226" width="300" height="8" rx="4" fill="#2e2e2e"/>
+
+  <!-- placeholder card -->
+  <rect x="1030" y="260" width="340" height="170" rx="10" fill="#151515" stroke="#3a3a3a" stroke-dasharray="6 4"/>
+  <text x="1200" y="335" text-anchor="middle" fill="#ddd" font-size="15">视频正在悬浮小窗播放</text>
+  <text x="1200" y="360" text-anchor="middle" fill="#ff6b6b" font-size="13">点此收回</text>
+
+  <!-- download button -->
+  <rect x="1240" y="500" width="120" height="34" rx="17" fill="#2980b9"/>
+  <polygon points="1258,512 1264,512 1264,522 1270,522 1261,530 1252,522 1258,522" fill="#fff"/>
+  <text x="1278" y="522" fill="#fff" font-size="13">下载视频</text>
+
+  <!-- green annotations -->
+  <circle cx="1036" cy="455" r="5" fill="#2ecc71"/>
+  <text x="1048" y="460" fill="#2ecc71" font-size="13">改进：原位置显示占位卡片，点此收回</text>
+  <circle cx="1036" cy="535" r="5" fill="#2ecc71"/>
+  <text x="1048" y="540" fill="#2ecc71" font-size="13">改进：新增「下载视频」按钮</text>
+
+  <!-- legend -->
+  <circle cx="420" cy="862" r="5" fill="#ff6b6b"/>
+  <text x="432" y="867" fill="#aaa" font-size="13">改动前的问题</text>
+  <circle cx="560" cy="862" r="5" fill="#2ecc71"/>
+  <text x="572" y="867" fill="#aaa" font-size="13">改动后的改进</text>
+  <text x="720" y="867" fill="#666" font-size="12" text-anchor="middle">（示意图，不含真实内容）</text>
+</svg>

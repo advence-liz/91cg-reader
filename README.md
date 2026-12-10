@@ -22,9 +22,21 @@ Chrome MV3 浏览器扩展，为 **91吃瓜（91cg）** 站点提供阅读增强
 
 ## 🛠️ 安装
 
+**普通用户（推荐）**：不用编译，直接下载打包好的扩展加载即可 👇
+
+1. 到 [Releases](https://github.com/advence-liz/91cg-reader/releases) 下载最新的 `91cg-reader-vX.Y.Z.zip`
+2. 解压到一个固定文件夹（解开后里面能直接看到 `manifest.json`）
+3. 打开 `chrome://extensions/` → 开启「开发者模式」→「加载已解压的扩展程序」→ 选择该文件夹
+
+详细步骤与使用说明见 **[INSTALL.md](./INSTALL.md)**。
+
+<details>
+<summary>开发者：从源码安装</summary>
+
 1. 克隆本仓库
-2. 打开 `chrome://extensions/`，右上角开启「开发者模式」
-3. 点击「加载已解压的扩展程序」，选择本项目根目录
+2. `chrome://extensions/` → 开启「开发者模式」→「加载已解压的扩展程序」→ 选择仓库根目录
+
+</details>
 
 ## 📦 打包与发布（GitHub Actions 自动）
 
