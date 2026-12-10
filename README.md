@@ -14,8 +14,11 @@ Chrome MV3 浏览器扩展，为 **91吃瓜（91cg）** 站点提供阅读增强
 - 🖼️ **加密图床懒加载修复** — 修复超出一页后图片无法加载的问题
 - 💬 **评论抽屉** — 右下角浮动按钮，一键展开评论区，无需滚动到底部
 - 🎬 **视频悬浮小窗** — 播放器可搬进页面内悬浮窗（默认展开、可拖拽），滚动阅读时持续播放
+- 📥 **视频下载** — 自动抓取 HLS(m3u8)/直链 mp4，拉取分片、AES-128 解密、合并后保存（fMP4→`.mp4`，TS→`.ts`）
 - 📱 **竖屏播放器适配** — 等比缩小 + 全屏放大
 - 🧠 **结构识别** — 不依赖域名，适配站点域名轮换
+
+> 视频下载说明：仅支持常规 HLS（点播）与直链 mp4；不支持直播和 DRM。TS 流保存为 `.ts`，可用 VLC / PotPlayer 播放。
 
 ## 🛠️ 安装
 
@@ -23,17 +26,22 @@ Chrome MV3 浏览器扩展，为 **91吃瓜（91cg）** 站点提供阅读增强
 2. 打开 `chrome://extensions/`，右上角开启「开发者模式」
 3. 点击「加载已解压的扩展程序」，选择本项目根目录
 
-## 📦 打包
+## 📦 打包与发布（GitHub Actions 自动）
 
-```bash
-./build.sh
-```
+打包由 `.github/workflows/release.yml` 自动完成，**发布即打包**，无需本地手动操作：
 
-产物输出到 `dist/91cg-reader-v<version>.zip`。
+- **推送 `main` 分支** → 自动读取 `manifest.json` 版本号并打包，产物作为 Actions 构建产物（Artifact）供下载。
+- **推标签 `v*`（如 `v1.1.0`）** → 在打包基础上**自动创建 GitHub Release**，附带 `91cg-reader-v<version>.zip`。
+- **手动触发** → Actions 页面选 `Build & Release` → `Run workflow`。
+
+产物命名：`91cg-reader-v<version>.zip`。
+
+> 本地也可 `./build.sh` 打包，输出到 `dist/91cg-reader-v<version>.zip`（与 CI 一致，可选）。
 
 ## 🏗️ 技术实现
 
 - **MV3**：`declarativeNetRequest`（含 `modifyHeaders` 跨域绕过）、service worker 后台
+- **视频下载**：`webRequest` 抓流地址 + `offscreen` 文档执行分片拉取/AES 解密/合并（service worker 无法创建 blob URL）
 - **内容脚本**：隔离世界（isolated world）+ 主世界（MAIN world）双脚本协同，绕过运行时 CSP 注入限制
 - **结构识别**：`.opt-video .dplayer`、`.page-navigator`、`img[data-xkrkllgl]` 等站点独有结构，而非域名/站名
 
@@ -41,12 +49,13 @@ Chrome MV3 浏览器扩展，为 **91吃瓜（91cg）** 站点提供阅读增强
 
 ```
 .
-├── manifest.json      # MV3 清单
-├── scripts/           # 内容脚本 / 后台 / 注入脚本
-├── rules/             # DNR 静态规则
-├── popup/ options/    # 弹窗与设置页
-├── icons/             # 图标
-├── build.sh           # 打包脚本
+├── manifest.json          # MV3 清单
+├── scripts/               # 内容脚本 / 后台 / 主世界脚本 / offscreen 下载器
+├── rules/                 # DNR 静态规则
+├── popup/ options/        # 弹窗与设置页
+├── icons/                 # 图标
+├── .github/workflows/     # GitHub Actions 自动打包 / 发布
+├── build.sh               # 本地打包脚本（可选）
 └── LICENSE
 ```
 

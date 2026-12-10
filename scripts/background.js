@@ -75,8 +75,107 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   }
 });
 
+// ==================== 视频下载：抓取流地址 + offscreen 调度 ====================
+
+// 每个标签页观测到的媒体地址（m3u8 优先，其次 mp4）。
+// 存 chrome.storage.session：service worker 休眠重启后内存 Map 会丢，session 仅在本次浏览器会话内有效但能跨 SW 重启。
+function mediaKey(tid) { return 'media_' + tid; }
+
+chrome.webRequest.onBeforeRequest.addListener(
+  (details) => {
+    const tid = details.tabId;
+    if (tid < 0) return;
+    const url = details.url;
+    const isM3u8 = /\.m3u8(\?|$)/i.test(url);
+    const isMp4 = /\.mp4(\?|$)/i.test(url);
+    if (!isM3u8 && !isMp4) return;
+    const key = mediaKey(tid);
+    // 读-合并-写，避免覆盖此前已捕获的地址
+    chrome.storage.session.get(key).then((got) => {
+      const cur = (got && got[key]) || { m3u8: [], mp4: [] };
+      const arr = isM3u8 ? cur.m3u8 : cur.mp4;
+      if (!arr.includes(url)) arr.push(url);
+      if (arr.length > 20) arr.shift();
+      chrome.storage.session.set({ [key]: cur });
+    }).catch(() => {});
+  },
+  { urls: ['<all_urls>'] }
+);
+
+chrome.tabs.onRemoved.addListener((tid) => {
+  try { chrome.storage.session.remove(mediaKey(tid)); } catch (e) {}
+});
+
+async function getVideoSources(tid, tab) {
+  let rec = { m3u8: [], mp4: [] };
+  if (tid != null) {
+    try {
+      const got = await chrome.storage.session.get(mediaKey(tid));
+      if (got && got[mediaKey(tid)]) rec = got[mediaKey(tid)];
+    } catch (e) {}
+  }
+  return {
+    m3u8: (rec.m3u8 || []).slice(),
+    mp4: (rec.mp4 || []).slice(),
+    pageUrl: (tab && tab.url) || ''
+  };
+}
+
+// 确保存在 offscreen 文档（下载合并需要 DOM / blob URL，MV3 service worker 不具备）
+let offscreenCreating = null;
+async function ensureOffscreen() {
+  try {
+    if (chrome.offscreen && chrome.offscreen.hasDocument) {
+      if (await chrome.offscreen.hasDocument()) return;
+    }
+  } catch (e) {}
+  if (offscreenCreating) { try { await offscreenCreating; } catch (e) {} return; }
+  offscreenCreating = chrome.offscreen
+    .createDocument({
+      url: 'scripts/offscreen.html',
+      reasons: ['BLOBS'],
+      justification: '下载并合并视频分片'
+    })
+    .catch(() => {}) // 已存在 / 不支持时忽略
+    .finally(() => { offscreenCreating = null; });
+  try { await offscreenCreating; } catch (e) {}
+}
+
+async function handleStartDownload(request, tabId) {
+  await ensureOffscreen();
+  chrome.runtime.sendMessage({
+    target: 'offscreen',
+    action: 'download',
+    url: request.url,
+    pageUrl: request.pageUrl || '',
+    kind: request.kind || '',
+    filename: request.filename || 'video',
+    tabId
+  });
+  return { started: true };
+}
+
 // 监听来自 content script 的消息
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  // 发往 offscreen 的消息由 offscreen.js 处理，这里忽略
+  if (request && request.target === 'offscreen') return;
+  // offscreen 回传的进度/结果：转发给对应标签页
+  if (request && request.target === 'background') {
+    if (request.action === 'videoDownloadProgress' && request.tabId != null) {
+      chrome.tabs.sendMessage(request.tabId, {
+        action: 'videoDownloadProgress',
+        type: request.type,
+        received: request.received,
+        total: request.total,
+        bytes: request.bytes,
+        message: request.message,
+        filename: request.filename,
+        ok: request.ok
+      }).catch(() => {});
+    }
+    return;
+  }
+
   if (request.action === 'getStats') {
     checkDateReset();
     sendResponse(stats);
@@ -86,6 +185,18 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   } else if (request.action === 'addCustomRule') {
     addCustomRule(request.selector);
     sendResponse({ success: true });
+  } else if (request.action === 'getVideoSources') {
+    const tid = sender.tab && sender.tab.id;
+    getVideoSources(tid, sender.tab)
+      .then((r) => sendResponse(r))
+      .catch(() => sendResponse({ m3u8: [], mp4: [], pageUrl: (sender.tab && sender.tab.url) || '' }));
+    return true;
+  } else if (request.action === 'startVideoDownload') {
+    const tid = sender.tab && sender.tab.id;
+    handleStartDownload(request, tid)
+      .then((r) => sendResponse(r))
+      .catch((e) => sendResponse({ started: false, error: String((e && e.message) || e) }));
+    return true;
   } else if (request.action === 'getAllRules') {
     getAllRules().then(rules => sendResponse({ success: true, rules }));
     return true;

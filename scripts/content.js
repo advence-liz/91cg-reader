@@ -88,9 +88,11 @@ function init() {
     // 视频浮动入口：页面加载即自动悬浮（默认出现），并可拖拽/手动开关
     setupVideoFloat()
     autoFloatWhenReady()
+    // 视频下载按钮
+    setupVideoDownload()
     // 兜底：DPlayer 异步初始化，播放器可能稍后才生成，延时重试（幂等，不会重复创建/悬浮）
-    setTimeout(() => { setupVideoFloat(); autoFloatWhenReady() }, 3000)
-    setTimeout(() => { setupVideoFloat(); autoFloatWhenReady() }, 6000)
+    setTimeout(() => { setupVideoFloat(); autoFloatWhenReady(); setupVideoDownload() }, 3000)
+    setTimeout(() => { setupVideoFloat(); autoFloatWhenReady(); setupVideoDownload() }, 6000)
 
     // 监听 DOM 变化
     observeDOMChanges()
@@ -297,13 +299,16 @@ function setupCommentFloat() {
 
 // 视频悬浮小窗的对外接口（由 setupVideoFloat 初始化后填充，供自动悬浮重试调用）
 let videoFloatApi = null
+// 是否已完成「首屏自动悬浮」：只自动悬浮一次；用户手动收回后不再自动弹出
+let autoFloatDone = false
 
-// 播放器就绪后自动悬浮：页面加载即出现，不等用户点击播放
+// 播放器就绪后自动悬浮：页面加载即出现，不等用户点击播放（仅一次，收回后不再自动弹）
 function autoFloatWhenReady() {
     try {
+        if (autoFloatDone) return
         if (!videoFloatApi || videoFloatApi.isFloating()) return
         const optVideo = videoFloatApi.current()
-        if (optVideo) videoFloatApi.enter(optVideo)
+        if (optVideo) { videoFloatApi.enter(optVideo); autoFloatDone = true }
     } catch (e) {}
 }
 
@@ -378,6 +383,8 @@ function setupVideoFloat() {
         let floatingOptVideo = null
         let originalParent = null
         let originalNext = null
+        let placeholderEl = null   // 原播放位置的「已在小窗播放」占位块
+        let hiddenShell = null     // 被隐藏的原播放器外壳(.opt-shell)
         const HEADER_H = 34
 
         function currentOptVideo() {
@@ -412,14 +419,48 @@ function setupVideoFloat() {
             // 记录原位，把整个播放器（含控件）搬进小窗主体
             originalParent = optVideo.parentNode
             originalNext = optVideo.nextSibling
+            const shell = optVideo.closest('.opt-shell')
+            // 必须在搬走视频「之前」量取外壳尺寸：搬走后外壳高度会塌陷
+            const shellRect = shell ? shell.getBoundingClientRect() : null
             floatBody.appendChild(optVideo)
             floatingOptVideo = optVideo
+
+            // 原播放位置放一块「已在小窗播放」占位卡片，避免搬走视频后只剩空壳/控件残影。
+            // 主流小窗（B 站/YouTube 迷你播放器）同样是留占位提示而非空壳；点占位即收回。
+            if (shell && shell.parentNode) {
+                const rect = shellRect || { width: 0, height: 0 }
+                placeholderEl = document.createElement('div')
+                placeholderEl.className = 'adb-float-placeholder'
+                placeholderEl.style.cssText =
+                    'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;' +
+                    'height:' + Math.max(160, Math.min(Math.round(rect.height) || 280, 340)) + 'px;' +
+                    'margin:12px 0;box-sizing:border-box;background:#151515;border:1px dashed #3a3a3a;border-radius:10px;' +
+                    'color:#aaa;font-size:14px;cursor:pointer;user-select:none'
+                placeholderEl.innerHTML = '<div style="font-size:15px;color:#ddd">🎬 视频正在悬浮小窗播放</div><div style="color:#e74c3c">点此收回</div>'
+                placeholderEl.addEventListener('click', exitFloat)
+                shell.parentNode.insertBefore(placeholderEl, shell)
+                hiddenShell = shell
+                hiddenShell._adbOrigDisplay = shell.style.display
+                shell.style.display = 'none'
+            }
+
             box.classList.add('adb-open')
             btn.classList.add('adb-on')
         }
 
         function exitFloat() {
             if (!floatingOptVideo) return
+            // 用户手动收回后，本次会话不再自动弹出悬浮（只能手动点按钮）
+            autoFloatDone = true
+            // 先恢复被隐藏的原播放器外壳、移除占位块，再把播放器搬回原位
+            if (hiddenShell) {
+                hiddenShell.style.display = hiddenShell._adbOrigDisplay || ''
+                hiddenShell = null
+            }
+            if (placeholderEl) {
+                placeholderEl.remove()
+                placeholderEl = null
+            }
             try {
                 if (originalParent) {
                     if (originalNext) originalParent.insertBefore(floatingOptVideo, originalNext)
@@ -485,15 +526,6 @@ function setupVideoFloat() {
         header.addEventListener('pointerup', endDrag)
         header.addEventListener('pointercancel', endDrag)
 
-        // 自动悬浮：视频一开始播放也自动搬进悬浮小窗（覆盖「关闭后又重新播放」的场景）
-        document.addEventListener('play', (e) => {
-            const v = e.target
-            if (!v || v.tagName !== 'VIDEO') return
-            if (!v.closest || !v.closest('.dplayer')) return
-            if (floatingOptVideo) return // 已在悬浮中
-            enterFloat(v.closest('.opt-video'))
-        }, true)
-
         // 暴露接口，供 autoFloatWhenReady 在播放器就绪后自动悬浮（页面加载即出现）
         videoFloatApi = {
             isFloating: () => !!floatingOptVideo,
@@ -501,6 +533,111 @@ function setupVideoFloat() {
             enter: enterFloat,
             exit: exitFloat
         }
+    } catch (e) {}
+}
+
+// 视频下载：右下角按钮。抓取到的 m3u8/mp4 地址由后台 webRequest 记录；
+// 真正的拉流/合并/存盘在 offscreen 文档里做（MV3 service worker 不能建 blob URL）。
+function setupVideoDownload() {
+    if (!isTargetSite()) return
+    if (!document.querySelector('.dplayer video')) return // 无播放器的页面（列表页）不显示下载按钮
+    try {
+        if (document.getElementById('adb-save-btn')) return // 幂等
+        if (!document.getElementById('adb-save-style')) {
+            const style = document.createElement('style')
+            style.id = 'adb-save-style'
+            style.textContent = [
+                '.adb-save-btn{position:fixed;right:16px;bottom:220px;z-index:2147483600;display:flex;align-items:center;gap:8px;padding:10px 16px;border:none;border-radius:22px;background:#2980b9;color:#fff;font-size:14px;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.25)}',
+                '.adb-save-btn:hover{background:#2471a3}',
+                '.adb-save-btn:disabled{opacity:.7;cursor:default}',
+                '.adb-save-toast{position:fixed;right:16px;bottom:275px;z-index:2147483601;max-width:280px;background:rgba(0,0,0,.84);color:#fff;padding:10px 14px;border-radius:10px;font-size:13px;line-height:1.5;box-shadow:0 4px 16px rgba(0,0,0,.3);display:none;word-break:break-all}',
+                '.adb-save-toast.adb-show{display:block}'
+            ].join('\n')
+            ;(document.head || document.documentElement).appendChild(style)
+        }
+        const btn = document.createElement('button')
+        btn.id = 'adb-save-btn'
+        btn.className = 'adb-save-btn'
+        btn.textContent = '⬇ 下载视频'
+        document.body.appendChild(btn)
+
+        const toast = document.createElement('div')
+        toast.className = 'adb-save-toast'
+        document.body.appendChild(toast)
+        let toastTimer = null
+        function showToast(txt, sticky) {
+            toast.textContent = txt
+            toast.classList.add('adb-show')
+            if (toastTimer) clearTimeout(toastTimer)
+            if (!sticky) toastTimer = setTimeout(() => toast.classList.remove('adb-show'), 3500)
+        }
+
+        btn.addEventListener('click', () => {
+            btn.disabled = true
+            const v = document.querySelector('.dplayer video')
+            const currentSrc = v ? (v.currentSrc || v.src || '') : ''
+            chrome.runtime.sendMessage({ action: 'getVideoSources', currentSrc }, (resp) => {
+                const candidates = []
+                if (resp) {
+                    (resp.m3u8 || []).forEach((u) => candidates.push({ url: u, kind: 'hls' }))
+                    ;(resp.mp4 || []).forEach((u) => candidates.push({ url: u, kind: 'mp4' }))
+                }
+                if (currentSrc && !/^blob:/i.test(currentSrc)) {
+                    candidates.push({ url: currentSrc, kind: /\.m3u8(\?|$)/i.test(currentSrc) ? 'hls' : 'mp4' })
+                }
+                // 兜底：页面自身资源加载记录里找（hls.js 拉取的 m3u8 会出现在 Resource Timing）
+                try {
+                    performance.getEntriesByType('resource').forEach((e) => {
+                        const u = e.name
+                        if (/\.m3u8(\?|$)/i.test(u)) {
+                            if (!candidates.some((c) => c.url === u)) candidates.push({ url: u, kind: 'hls' })
+                        } else if (/\.mp4(\?|$)/i.test(u) && !/\.m4s(\?|$)/i.test(u)) {
+                            if (!candidates.some((c) => c.url === u)) candidates.push({ url: u, kind: 'mp4' })
+                        }
+                    })
+                } catch (e) {}
+                // 优先 m3u8（HLS），其次非分片的 mp4
+                const pick =
+                    candidates.find((c) => /\.m3u8(\?|$)/i.test(c.url)) ||
+                    candidates.find((c) => c.kind === 'mp4' && !/\.m4s(\?|$)/i.test(c.url))
+                if (!pick) {
+                    showToast('未检测到视频地址。请先点击播放一下视频，再点下载')
+                    btn.disabled = false
+                    return
+                }
+                const name = (document.title || 'video').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60) || 'video'
+                showToast('已开始下载，请稍候…（长视频需要一些时间）', true)
+                chrome.runtime.sendMessage({
+                    action: 'startVideoDownload',
+                    url: pick.url,
+                    kind: pick.kind,
+                    pageUrl: (resp && resp.pageUrl) || location.href,
+                    filename: name
+                }, (r) => {
+                    if (!r || !r.started) {
+                        showToast('启动下载失败：' + (r && r.error ? r.error : '未知错误'))
+                        btn.disabled = false
+                    }
+                })
+            })
+        })
+
+        // 接收下载进度（后台 offscreen 回传 -> background 转发到本标签页）
+        chrome.runtime.onMessage.addListener((msg) => {
+            if (!msg || msg.action !== 'videoDownloadProgress') return
+            if (msg.type === 'progress') {
+                const pct = msg.total ? Math.round((msg.received / msg.total) * 100) : 0
+                const mb = msg.bytes ? ' ' + (msg.bytes / 1048576).toFixed(1) + 'MB' : ''
+                const detail = msg.total > 1 ? '（' + msg.received + '/' + msg.total + '，' + pct + '%）' : ''
+                showToast((msg.message || '下载中…') + detail + mb, true)
+            } else if (msg.type === 'done') {
+                showToast('✅ 下载完成：' + (msg.filename || '') + (msg.bytes ? '（' + (msg.bytes / 1048576).toFixed(1) + 'MB）' : ''))
+                btn.disabled = false
+            } else if (msg.type === 'error') {
+                showToast('❌ 下载失败：' + (msg.message || '未知错误'))
+                btn.disabled = false
+            }
+        })
     } catch (e) {}
 }
 
@@ -526,148 +663,221 @@ function removeSelfPromotion() {
 
 // 无限滚动：列表页（首页/分类/标签/搜索/归档）滑到底自动加载下一页并追加，替代点「下一页」。
 // 追加卡片里的图片用站方 loadBannerDirect 解密加载（走主世界脚本），复用其加密图床逻辑。
-let infiniteScrollElement = null
+//
+// 稳定性设计（针对 PJAX 切 tab 后「加载一页就停」）：
+// 1. 状态存模块级，每次加载前从「当前 DOM」重读下一页地址/容器，不做闭包快照；
+//    分页元素被 PJAX 原地替换内容（仅改 href）也能拿到新地址。
+// 2. 用「分页元素 + 下一页 href + 容器」做签名，元素或地址变化都会重绑，避免拿到过期状态。
+// 3. 触发用「IntersectionObserver + 滚动 + 加载后自检查」三重保险；每次加载后若分页仍停留在
+//    视口底部附近（内容不足一屏/大屏/用户停在底部）则继续加载下一页，
+//    避免 IntersectionObserver 只在进出时回调导致停在中间页。
+// 4. 分页元素被 PJAX 整体替换（脱离文档）时自动重绑到新元素。
 let infiniteScrollObserver = null
+let infiniteScrollOnScroll = null
+let infiniteScrollState = null
+let adbPageIndicator = null
+
+function ensurePageIndicator() {
+    if (adbPageIndicator) return adbPageIndicator
+    adbPageIndicator = document.createElement('div')
+    adbPageIndicator.className = 'adb-page-indicator'
+    adbPageIndicator.style.cssText = 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:2147483600;background:rgba(0,0,0,.72);color:#fff;padding:6px 14px;border-radius:20px;font-size:13px;line-height:1;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.3)'
+    document.body.appendChild(adbPageIndicator)
+    return adbPageIndicator
+}
+
+function updatePageIndicator(p, total) {
+    ensurePageIndicator().textContent = total ? ('已加载 ' + p + ' / ' + total + ' 页') : ('已加载 ' + p + ' 页')
+}
+
+// 从当前 DOM 读取分页信息（每次都现读，保证拿到 PJAX 替换后的最新值）
+function readPaginationInfo() {
+    const pagination = document.querySelector('.page-nav')
+    if (!pagination) return null
+    const nextLink = pagination.querySelector('.page-navigator li.next a')
+    if (!nextLink) return null
+    const container = pagination.parentElement
+    const pageInfo = pagination.querySelector('.page-info')
+    let totalPages = null
+    let currentPage = 1
+    if (pageInfo) {
+        const m = (pageInfo.textContent || '').match(/(\d+)\s*\/\s*(\d+)/)
+        if (m) { currentPage = parseInt(m[1], 10); totalPages = parseInt(m[2], 10) }
+    }
+    return {
+        pagination, nextLink, container, pageInfo,
+        currentPage, totalPages,
+        nextUrl: nextLink.getAttribute('href')
+    }
+}
 
 function setupInfiniteScroll() {
     if (!isTargetSite()) return
     try {
-        const pagination = document.querySelector('.page-nav')
-        if (!pagination) return
-        // 已对当前分页元素设置过则跳过；PJAX 切 tab 会替换 .page-nav，元素变化时重新绑定
-        if (pagination === infiniteScrollElement) return
-        const nextLink = pagination.querySelector('.page-navigator li.next a')
-        if (!nextLink) return
-        const container = pagination.parentElement
-        const pageInfo = pagination.querySelector('.page-info')
+        const info = readPaginationInfo()
+        if (!info) return
 
-        // 解析总页数与当前页（形如 "1/1547"）
-        let totalPages = null
-        let currentPage = 1
-        if (pageInfo) {
-            const m = (pageInfo.textContent || '').match(/(\d+)\s*\/\s*(\d+)/)
-            if (m) { currentPage = parseInt(m[1], 10); totalPages = parseInt(m[2], 10) }
+        // 已对「同一分页元素 + 同一下一页地址 + 同一容器」设置过则跳过；
+        // PJAX 切 tab 无论整体替换元素还是原地改 href，签名变化都会重绑。
+        const st = infiniteScrollState
+        if (st && st.el === info.pagination && st.url === info.nextUrl && st.ctn === info.container) return
+
+        infiniteScrollState = {
+            el: info.pagination, url: info.nextUrl, ctn: info.container,
+            pageInfo: info.pageInfo, currentPage: info.currentPage, totalPages: info.totalPages,
+            loading: false, finished: false
         }
 
-        let loading = false
-        let finished = false
-        let nextUrl = nextLink.getAttribute('href')
+        ensurePageIndicator()
+        updatePageIndicator(info.currentPage, info.totalPages)
 
-        const observer = new IntersectionObserver((entries) => {
-            if (entries[0].isIntersecting && !loading && !finished) loadNextPage()
-        }, { rootMargin: '1000px 0px' })
-        if (infiniteScrollObserver) infiniteScrollObserver.disconnect()
-        observer.observe(pagination)
-        infiniteScrollObserver = observer
-        infiniteScrollElement = pagination
-
-        // 浮动页码指示器：不依赖站方 .page-info，底部居中稳定可见（复用已有，避免重复创建）
-        let pageIndicator = document.querySelector('.adb-page-indicator')
-        if (!pageIndicator) {
-            pageIndicator = document.createElement('div')
-            pageIndicator.className = 'adb-page-indicator'
-            pageIndicator.style.cssText = 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:2147483600;background:rgba(0,0,0,.72);color:#fff;padding:6px 14px;border-radius:20px;font-size:13px;line-height:1;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.3)'
-            document.body.appendChild(pageIndicator)
+        // IntersectionObserver：分页进入视口附近即触发（预加载 1200px）
+        if (!infiniteScrollObserver) {
+            infiniteScrollObserver = new IntersectionObserver((entries) => {
+                entries.forEach((en) => { if (en.isIntersecting) loadNextPage() })
+            }, { rootMargin: '0px 0px 1200px 0px' })
         }
-        function updatePageIndicator(p, total) {
-            pageIndicator.textContent = total ? ('已加载 ' + p + ' / ' + total + ' 页') : ('已加载 ' + p + ' 页')
+        const prev = infiniteScrollObserver._el
+        if (prev && prev !== info.pagination) infiniteScrollObserver.unobserve(prev)
+        infiniteScrollObserver.observe(info.pagination)
+        infiniteScrollObserver._el = info.pagination
+
+        // 滚动/resize 兜底：每次滚动都检查是否接近底部（PJAX 替换后旧 observer 可能失效）
+        if (!infiniteScrollOnScroll) {
+            infiniteScrollOnScroll = () => loadNextPage()
+            window.addEventListener('scroll', infiniteScrollOnScroll, { passive: true })
+            window.addEventListener('resize', infiniteScrollOnScroll, { passive: true })
         }
-        updatePageIndicator(currentPage, totalPages)
-        console.log('[ADB] 无限滚动已启用，下一页:', nextUrl)
 
-        async function loadNextPage() {
-            loading = true
-            let indicator = null
-            try {
-                // 解析本次要加载的页码（下一页 URL 形如 /page/2/ 或 /category/x/2/）
-                const pm = nextUrl.match(/\/(\d+)\/?$/)
-                const nextPage = pm ? parseInt(pm[1], 10) : currentPage + 1
-
-                indicator = document.createElement('div')
-                indicator.className = 'adb-loading'
-                indicator.textContent = '正在加载第 ' + nextPage + ' 页…'
-                container.insertBefore(indicator, pagination)
-
-                // 带唯一标记 __adb=1 拉取：本站分页会 301 跨域换域名，DNR 规则(id 500)
-                // 会只对带该标记的响应注入 Access-Control-Allow-Origin，从而绕过 CORS，域名无关。
-                // 加 15s 超时，避免网络挂起时「正在加载…」一直卡住不结束。
-                const controller = new AbortController()
-                const timer = setTimeout(() => controller.abort(), 15000)
-                let res
-                try {
-                    res = await fetch(nextUrl + '?__adb=1', { credentials: 'omit', signal: controller.signal })
-                } finally {
-                    clearTimeout(timer)
-                }
-                if (!res.ok) throw new Error('HTTP ' + res.status)
-                const html = await res.text()
-                const doc = new DOMParser().parseFromString(html, 'text/html')
-                const articles = [...doc.querySelectorAll('article[itemtype*="BlogPosting"]')]
-                if (!articles.length) {
-                    // 可能站方改了列表卡片结构，打印片段便于排查
-                    console.warn('[ADB] 下一页未找到文章卡片，结构可能已变:', nextUrl, '片段:', (html || '').slice(0, 200))
-                    finished = true
-                    return
-                }
-
-                // 从追加的卡片里提取图片 URL + 卡片 id，交给主世界脚本(popup-block.js)调用
-                // 站方 loadBannerDirect 加载。不能用动态注入的内联 <script>（会被站方动态 CSP 拦截）。
-                const images = []
-                articles.forEach((art) => {
-                    const card = art.querySelector('.post-card')
-                    art.querySelectorAll('script').forEach((sc) => {
-                        const m = sc.textContent.match(/loadBannerDirect\(\s*"([^"]+)"/)
-                        if (m && card && card.id) {
-                            images.push({ id: card.id, url: m[1].replace(/\\\//g, '/') })
-                        }
-                    })
-                    container.insertBefore(art, pagination)
-                })
-
-                if (images.length) {
-                    window.postMessage({ type: 'adb-load-images', images }, '*')
-                }
-
-                // 更新下一页地址（取新页自己的「下一页」链接）
-                const nextNext = doc.querySelector('.page-navigator li.next a')
-                if (nextNext) nextUrl = nextNext.getAttribute('href')
-                else finished = true
-
-                // 回显页码信息（浮动指示器 + 站方 .page-info 双写）
-                currentPage = nextPage
-                updatePageIndicator(currentPage, totalPages)
-                if (pageInfo) {
-                    pageInfo.textContent = totalPages
-                        ? ' 已加载 ' + currentPage + '/' + totalPages + ' 页 '
-                        : ' 已加载 ' + currentPage + ' 页 '
-                }
-                console.log('[ADB] 无限滚动已加载', articles.length, '条')
-            } catch (e) {
-                finished = true
-                console.warn('[ADB] 无限滚动加载失败，已停止自动加载:', e)
-                if (indicator) {
-                    indicator.textContent = ''
-                    indicator.style.color = '#e74c3c'
-                    const msg = document.createElement('span')
-                    msg.textContent = '加载失败（' + (e && e.message ? e.message : e) + '）'
-                    const retry = document.createElement('button')
-                    retry.textContent = '点击重试'
-                    retry.style.cssText = 'margin-left:8px;padding:2px 12px;cursor:pointer;border:1px solid #e74c3c;border-radius:4px;background:#fff;color:#e74c3c'
-                    retry.addEventListener('click', () => {
-                        finished = false
-                        if (indicator) indicator.remove()
-                        loadNextPage()
-                    })
-                    indicator.appendChild(msg)
-                    indicator.appendChild(retry)
-                    indicator = null
-                }
-            } finally {
-                if (indicator) indicator.remove()
-                loading = false
-            }
-        }
+        console.log('[ADB] 无限滚动已启用，下一页:', info.nextUrl)
     } catch (e) {}
+}
+
+async function loadNextPage() {
+    const st = infiniteScrollState
+    if (!st || st.loading || st.finished) return
+
+    // 分页元素/容器被 PJAX 整体替换（脱离文档）→ 重绑到新元素
+    if (!st.el.isConnected || !st.ctn.isConnected) {
+        setupInfiniteScroll()
+        return
+    }
+
+    // 从「当前 DOM」重读下一页地址（PJAX 可能原地替换 .page-nav 内部链接）
+    const nextLink = st.el.querySelector('.page-navigator li.next a')
+    if (!nextLink) { st.finished = true; return }
+    const nextUrl = nextLink.getAttribute('href')
+
+    // 滚动兜底需要此检查：分页仍远在视口下方时不加载，避免任意滚动就误触发
+    const rect = st.el.getBoundingClientRect()
+    if (rect.top > window.innerHeight + 1200) return
+
+    st.loading = true
+    let indicator = null
+    try {
+        // 解析本次要加载的页码（下一页 URL 形如 /page/2/ 或 /category/x/2/）
+        const pm = nextUrl.match(/\/(\d+)\/?$/)
+        const nextPage = pm ? parseInt(pm[1], 10) : st.currentPage + 1
+
+        indicator = document.createElement('div')
+        indicator.className = 'adb-loading'
+        indicator.textContent = '正在加载第 ' + nextPage + ' 页…'
+        st.ctn.insertBefore(indicator, st.el)
+
+        // 带唯一标记 __adb=1 拉取：本站分页会 301 跨域换域名，DNR 规则(id 500)
+        // 会只对带该标记的响应注入 Access-Control-Allow-Origin，从而绕过 CORS，域名无关。
+        // 加 15s 超时，避免网络挂起时「正在加载…」一直卡住不结束。
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 15000)
+        let res
+        try {
+            res = await fetch(nextUrl + '?__adb=1', { credentials: 'omit', signal: controller.signal })
+        } finally {
+            clearTimeout(timer)
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status)
+        const html = await res.text()
+
+        // PJAX 可能在请求期间切了 tab：若状态已被替换或分页已脱离文档，丢弃本次结果，
+        // 避免把旧 tab 的文章/页码写进新 tab 的 DOM。
+        if (st !== infiniteScrollState || !st.el.isConnected || !st.ctn.isConnected) return
+
+        const doc = new DOMParser().parseFromString(html, 'text/html')
+        const articles = [...doc.querySelectorAll('article[itemtype*="BlogPosting"]')]
+        if (!articles.length) {
+            // 可能站方改了列表卡片结构，打印片段便于排查
+            console.warn('[ADB] 下一页未找到文章卡片，结构可能已变:', nextUrl, '片段:', (html || '').slice(0, 200))
+            st.finished = true
+            return
+        }
+
+        // 从追加的卡片里提取图片 URL + 卡片 id，交给主世界脚本(popup-block.js)调用
+        // 站方 loadBannerDirect 加载。不能用动态注入的内联 <script>（会被站方动态 CSP 拦截）。
+        const images = []
+        articles.forEach((art) => {
+            const card = art.querySelector('.post-card')
+            art.querySelectorAll('script').forEach((sc) => {
+                const m = sc.textContent.match(/loadBannerDirect\(\s*"([^"]+)"/)
+                if (m && card && card.id) {
+                    images.push({ id: card.id, url: m[1].replace(/\\\//g, '/') })
+                }
+            })
+            st.ctn.insertBefore(art, st.el)
+        })
+
+        if (images.length) {
+            window.postMessage({ type: 'adb-load-images', images }, '*')
+        }
+
+        // 更新「当前 DOM」的下一页链接，供下一次加载重读；并同步模块状态
+        const nextNext = doc.querySelector('.page-navigator li.next a')
+        if (nextNext) {
+            const newHref = nextNext.getAttribute('href')
+            nextLink.setAttribute('href', newHref)
+            st.url = newHref
+        } else {
+            st.finished = true
+        }
+
+        // 回显页码信息（浮动指示器 + 站方 .page-info 双写）
+        st.currentPage = nextPage
+        updatePageIndicator(st.currentPage, st.totalPages)
+        if (st.pageInfo && st.pageInfo.isConnected) {
+            st.pageInfo.textContent = st.totalPages
+                ? ' 已加载 ' + st.currentPage + '/' + st.totalPages + ' 页 '
+                : ' 已加载 ' + st.currentPage + ' 页 '
+        }
+        console.log('[ADB] 无限滚动已加载', articles.length, '条')
+
+        // 加载后若分页仍在触发区内（内容不足一屏/用户仍停在底部），继续加载下一页填满视口
+        if (!st.finished) {
+            const r2 = st.el.getBoundingClientRect()
+            if (r2.top < window.innerHeight + 1200) setTimeout(loadNextPage, 60)
+        }
+    } catch (e) {
+        st.finished = true
+        console.warn('[ADB] 无限滚动加载失败，已停止自动加载:', e)
+        if (indicator) {
+            indicator.textContent = ''
+            indicator.style.color = '#e74c3c'
+            const msg = document.createElement('span')
+            msg.textContent = '加载失败（' + (e && e.message ? e.message : e) + '）'
+            const retry = document.createElement('button')
+            retry.textContent = '点击重试'
+            retry.style.cssText = 'margin-left:8px;padding:2px 12px;cursor:pointer;border:1px solid #e74c3c;border-radius:4px;background:#fff;color:#e74c3c'
+            retry.addEventListener('click', () => {
+                st.finished = false
+                if (indicator) indicator.remove()
+                loadNextPage()
+            })
+            indicator.appendChild(msg)
+            indicator.appendChild(retry)
+            indicator = null
+        }
+    } finally {
+        if (indicator) indicator.remove()
+        st.loading = false
+    }
 }
 
 // 绕过/移除「年满18岁」年龄验证弹窗（满18弹窗）

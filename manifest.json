@@ -1,15 +1,18 @@
 {
   "manifest_version": 3,
   "name": "91吃瓜阅读助手",
-  "version": "1.0.0",
-  "description": "91吃瓜 站点专属阅读增强：广告/弹窗拦截、无限滚动、图片加载修复、评论抽屉、视频悬浮小窗",
+  "version": "1.1.0",
+  "description": "91吃瓜 站点专属阅读增强：广告/弹窗拦截、无限滚动、图片加载修复、评论抽屉、视频悬浮小窗、视频下载",
   "permissions": [
     "declarativeNetRequest",
     "declarativeNetRequestWithHostAccess",
     "declarativeNetRequestFeedback",
     "storage",
     "tabs",
-    "contextMenus"
+    "contextMenus",
+    "downloads",
+    "webRequest",
+    "offscreen"
   ],
   "host_permissions": [
     "<all_urls>"
