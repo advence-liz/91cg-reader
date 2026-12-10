@@ -2,6 +2,8 @@
 
 Chrome MV3 浏览器扩展，为 **91吃瓜（91cg）** 站点提供阅读增强与广告拦截。
 
+**English**：A site-specific Chrome MV3 extension for **91cg (91吃瓜)** — ad & popup blocking, infinite scroll, encrypted-image fix, floating video player, and HLS/m3u8 video download.
+
 > **站点专属工具**：目标站域名会频繁更换，因此本插件采用**页面结构识别**而非域名/站名判断，随站点结构稳定生效。
 > **主站地址**：https://gitlab.com/91cg666/91cg （域名会更换，最新可用入口以该页为准）
 
@@ -19,6 +21,10 @@ Chrome MV3 浏览器扩展，为 **91吃瓜（91cg）** 站点提供阅读增强
 - 🧠 **结构识别** — 不依赖域名，适配站点域名轮换
 
 > 视频下载说明：仅支持常规 HLS（点播）与直链 mp4；不支持直播和 DRM。TS 流保存为 `.ts`，可用 VLC / PotPlayer 播放。
+
+## 🖼️ 效果预览
+
+![视频悬浮与视频下载 改动前后对比示意图](docs/before-after.png)
 
 ## 🛠️ 安装
 
